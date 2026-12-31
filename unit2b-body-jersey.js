@@ -34,7 +34,7 @@
     return `rgba(${r},${g},${b},${clamp(alpha, 0, 1)})`;
   }
 
-function getOutfitColors(eq) {
+  function getOutfitColors(eq) {
     const jItem = L.getItem ? L.getItem(eq?.jersey) : null;
     const sItem = L.getItem ? L.getItem(eq?.shorts) : null;
     const kItem = L.getItem ? L.getItem(eq?.shoes) : null;
@@ -55,9 +55,8 @@ function getOutfitColors(eq) {
     };
   }
 
-  function drawHead(ctx, s, cx, cy, scale, lookX, lookY) {
+  function drawHead(ctx, s, cx, cy, scale, lookX, lookY, headbandColor = null) {
     const av = s.avatar || {};
-    const eq = s.equipped || {};
     const skin = av.skinTone || '#c58a59';
     const hair = av.hairColor || '#1d1512';
 
@@ -178,10 +177,10 @@ function getOutfitColors(eq) {
     ctx.stroke();
 
     // Headband + Front Waves
-    if (eq.headband && eq.headband !== 'none') {
+    if (headbandColor) {
       ctx.beginPath();
       ctx.roundRect(cx - headW * 0.96, headTop + 18 * scale, headW * 1.92, 10 * scale, 5 * scale);
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = headbandColor;
       ctx.fill();
     }
 
@@ -198,33 +197,33 @@ function getOutfitColors(eq) {
 
       const av = s.avatar || {};
       const eq = s.equipped || {};
-      const { jersey, trim, shorts } = getOutfitColors(eq);
+      const { jersey, trim, shorts, shortsTrim, shoe, shoeSole, sleeve, headband, aura } = getOutfitColors(eq);
       const skin = av.skinTone || '#c58a59';
       const num = esc(s.player?.jersey || '27');
 
       // Studio backdrop
       const bg = ctx.createRadialGradient(w * 0.5, h * 0.22, 18, w * 0.5, h * 0.55, h * 0.75);
-      bg.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
+      bg.addColorStop(0, rgba(aura, 0.2));
       bg.addColorStop(0.65, 'rgba(7, 15, 34, 0.95)');
       bg.addColorStop(1, 'rgba(2, 6, 17, 1)');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
       if (closeup) {
-        drawHead(ctx, s, w * 0.5, h * 0.53, 2.25, lookX, lookY);
+        drawHead(ctx, s, w * 0.5, h * 0.53, 2.25, lookX, lookY, headband);
         return;
       }
 
       const floorY = h - 38;
       const pedGrad = ctx.createRadialGradient(w * 0.5, floorY, 8, w * 0.5, floorY, 132);
-      pedGrad.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
-      pedGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      pedGrad.addColorStop(0, rgba(aura, 0.52));
+      pedGrad.addColorStop(1, rgba(aura, 0));
       ctx.fillStyle = pedGrad;
       ctx.beginPath();
       ctx.ellipse(w * 0.5, floorY, 128, 24, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = '#38bdf8';
+      ctx.strokeStyle = aura;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(w * 0.5, floorY, 102, 16, 0, 0, Math.PI * 2);
@@ -270,10 +269,10 @@ function getOutfitColors(eq) {
 
         ctx.beginPath();
         ctx.roundRect(lx - legW * 0.58 + dir * 5, shoeY - 12, legW * 1.28, 18, 7);
-        ctx.fillStyle = shiftHex(jersey, -16);
+        ctx.fillStyle = shoe;
         ctx.fill();
-        ctx.strokeStyle = trim;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = shoeSole;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
       }
 
@@ -289,7 +288,7 @@ function getOutfitColors(eq) {
       ctx.closePath();
       ctx.fillStyle = shorts;
       ctx.fill();
-      ctx.strokeStyle = trim;
+      ctx.strokeStyle = shortsTrim;
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -307,6 +306,21 @@ function getOutfitColors(eq) {
         ctx.lineWidth = armThick;
         ctx.lineCap = 'round';
         ctx.stroke();
+
+        // Shooting sleeve on right arm
+        if (sleeve && dir === 1) {
+          ctx.beginPath();
+          ctx.moveTo(cx + shoulderW + 14, shoulderY + 52);
+          ctx.bezierCurveTo(
+            cx + shoulderW + 20, waistY - 18,
+            cx + shoulderW + 9, waistY + 6,
+            cx + shoulderW + 6, waistY + 22
+          );
+          ctx.strokeStyle = sleeve;
+          ctx.lineWidth = armThick * 0.96;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
       }
 
       // Neck
@@ -348,7 +362,7 @@ function getOutfitColors(eq) {
       ctx.textBaseline = 'middle';
       ctx.fillText(num, cx, shoulderY + (waistY - shoulderY) * 0.56);
 
-      drawHead(ctx, s, cx, 86, 0.92, lookX, lookY);
+      drawHead(ctx, s, cx, 86, 0.92, lookX, lookY, headband);
     }
   };
 })();
