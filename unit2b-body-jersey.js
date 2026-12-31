@@ -34,15 +34,25 @@
     return `rgba(${r},${g},${b},${clamp(alpha, 0, 1)})`;
   }
 
-  function getOutfitColors(eq) {
-    const jerseyKey = eq?.jersey || 'unc-home';
-    if (jerseyKey === 'unc-away') {
-      return { jersey: '#e2e8f0', trim: '#4b9cd3', shorts: '#cbd5e1' };
-    }
-    if (jerseyKey === 'midnight') {
-      return { jersey: '#0f172a', trim: '#38bdf8', shorts: '#090d1a' };
-    }
-    return { jersey: '#4b9cd3', trim: '#f8fafc', shorts: '#1e3a5f' };
+function getOutfitColors(eq) {
+    const jItem = L.getItem ? L.getItem(eq?.jersey) : null;
+    const sItem = L.getItem ? L.getItem(eq?.shorts) : null;
+    const kItem = L.getItem ? L.getItem(eq?.shoes) : null;
+    const slItem = L.getItem ? L.getItem(eq?.sleeve) : null;
+    const hbItem = L.getItem ? L.getItem(eq?.headband) : null;
+    const aItem = L.getItem ? L.getItem(eq?.aura) : null;
+
+    return {
+      jersey: jItem?.jersey || '#4b9cd3',
+      trim: jItem?.trim || '#f8fafc',
+      shorts: sItem?.shorts || '#1e3a5f',
+      shortsTrim: sItem?.trim || jItem?.trim || '#f8fafc',
+      shoe: kItem?.shoe || jItem?.jersey || '#4b9cd3',
+      shoeSole: kItem?.sole || '#f8fafc',
+      sleeve: slItem?.sleeve && slItem.sleeve !== 'none' ? slItem.sleeve : null,
+      headband: hbItem?.color && hbItem.color !== 'none' ? hbItem.color : null,
+      aura: aItem?.aura || '#38bdf8'
+    };
   }
 
   function drawHead(ctx, s, cx, cy, scale, lookX, lookY) {
