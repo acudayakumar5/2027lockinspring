@@ -55,117 +55,109 @@
     const jaw = (clamp(Number(av.jawWidth) || 50, 0, 100) - 50) / 50;
     const chin = (clamp(Number(av.chinHeight) || 50, 0, 100) - 50) / 50;
     const eyeScale = 0.75 + (clamp(Number(av.eyeSize) || 50, 0, 100) / 100) * 0.55;
-    const eyeGap = (15 + (clamp(Number(av.eyeSpacing) || 50, 0, 100) / 100) * 7) * scale;
+    const eyeGap = (14.5 + (clamp(Number(av.eyeSpacing) || 50, 0, 100) / 100) * 6.5) * scale;
     const eyeTilt = (clamp(Number(av.eyeTilt) || 50, 0, 100) - 50) / 50;
-    const browW = (2.2 + (clamp(Number(av.browThick) || 50, 0, 100) / 100) * 3.4) * scale;
-    const noseW = (5.5 + (clamp(Number(av.noseWidth) || 50, 0, 100) / 100) * 6) * scale;
-    const noseL = (12 + (clamp(Number(av.noseLength) || 50, 0, 100) / 100) * 7.5) * scale;
-    const mouthW = (15 + (clamp(Number(av.mouthWidth) || 50, 0, 100) / 100) * 10) * scale;
-    const lipF = (2 + (clamp(Number(av.lipFull) || 50, 0, 100) / 100) * 3) * scale;
+    const browW = (2.2 + (clamp(Number(av.browThick) || 50, 0, 100) / 100) * 2.4) * scale;
+    const noseW = (5.2 + (clamp(Number(av.noseWidth) || 50, 0, 100) / 100) * 5) * scale;
+    const noseL = (11 + (clamp(Number(av.noseLength) || 50, 0, 100) / 100) * 6.5) * scale;
+    const mouthW = (14 + (clamp(Number(av.mouthWidth) || 50, 0, 100) / 100) * 9.5) * scale;
+    const lipF = (1.8 + (clamp(Number(av.lipFull) || 50, 0, 100) / 100) * 2.6) * scale;
 
-    const headW = (39 + jaw * 7) * scale;
-    const headTop = cy - 50 * scale;
-    const headBot = cy + (48 + chin * 8) * scale;
-    const px = lookX * 3.5 * scale;
-    const py = lookY * 2 * scale;
+    // Match the LIVE CAM / headshot proportions
+    const headW = (33 + jaw * 5.8) * scale;
+    const headTop = cy - 38 * scale;
+    const headBot = cy + (38 + chin * 6.5) * scale;
+    const px = lookX * 2.6 * scale;
+    const py = lookY * 1.6 * scale;
 
     if (L.HairEngine?.drawBack) {
       L.HairEngine.drawBack(ctx, { avatar: av, cx, cy, headW, headTop, scale });
     }
 
+    // Ears
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse(cx + dir * headW, cy + 3 * scale, 6.8 * scale, 12 * scale, dir * 0.12, 0, Math.PI * 2);
-      ctx.fillStyle = shiftHex(skin, -18);
+      ctx.ellipse(cx + dir * headW, cy + 3 * scale, 5 * scale, 9.5 * scale, dir * 0.1, 0, Math.PI * 2);
+      ctx.fillStyle = shiftHex(skin, -26);
       ctx.fill();
     }
 
+    // Head silhouette
     ctx.save();
     const grad = ctx.createLinearGradient(cx - headW, headTop, cx + headW, headBot);
-    grad.addColorStop(0, shiftHex(skin, 22));
-    grad.addColorStop(0.58, skin);
+    grad.addColorStop(0, shiftHex(skin, 24));
+    grad.addColorStop(0.6, skin);
     grad.addColorStop(1, shiftHex(skin, -26));
 
     ctx.beginPath();
     ctx.moveTo(cx, headTop);
-    ctx.bezierCurveTo(cx + headW * 1.04, headTop, cx + headW * 1.05, cy + 7 * scale, cx + headW * (0.72 + jaw * 0.2), cy + 30 * scale);
-    ctx.bezierCurveTo(cx + headW * 0.42, headBot - 2 * scale, cx + 9 * scale, headBot + 3 * scale, cx, headBot + 3 * scale);
-    ctx.bezierCurveTo(cx - 9 * scale, headBot + 3 * scale, cx - headW * 0.42, headBot - 2 * scale, cx - headW * (0.72 + jaw * 0.2), cy + 30 * scale);
-    ctx.bezierCurveTo(cx - headW * 1.05, cy + 7 * scale, cx - headW * 1.04, headTop, cx, headTop);
+    ctx.bezierCurveTo(cx + headW * 1.04, headTop, cx + headW * 1.05, cy + 8 * scale, cx + headW * (0.72 + jaw * 0.2), cy + 24 * scale);
+    ctx.bezierCurveTo(cx + headW * 0.42, headBot - 1.5 * scale, cx + 7 * scale, headBot + 2 * scale, cx, headBot + 2 * scale);
+    ctx.bezierCurveTo(cx - 7 * scale, headBot + 2 * scale, cx - headW * 0.42, headBot - 1.5 * scale, cx - headW * (0.72 + jaw * 0.2), cy + 24 * scale);
+    ctx.bezierCurveTo(cx - headW * 1.05, cy + 8 * scale, cx - headW * 1.04, headTop, cx, headTop);
     ctx.closePath();
     ctx.fillStyle = grad;
     ctx.fill();
-
-    ctx.clip();
-    const rim = ctx.createRadialGradient(cx + headW * 0.75, cy - 6 * scale, 2, cx, cy, headW * 1.4);
-    rim.addColorStop(0, 'rgba(125, 211, 252, 0.22)');
-    rim.addColorStop(1, 'rgba(2, 6, 23, 0)');
-    ctx.fillStyle = rim;
-    ctx.fillRect(cx - headW * 1.5, headTop - 22 * scale, headW * 3, headBot - headTop + 44 * scale);
     ctx.restore();
 
     if (L.HairEngine?.drawFacialHair) {
       L.HairEngine.drawFacialHair(ctx, { avatar: av, cx, cy, headW, headBot, scale });
     }
 
-    const eyeY = cy - 3 * scale;
+    // Brows
     for (const dir of [-1, 1]) {
-      const bx = cx + dir * eyeGap + px * 0.35;
-      const by = eyeY - 10 * scale + py * 0.3;
+      const bx = cx + dir * eyeGap + px * 0.3;
+      const by = cy - 10 * scale + py * 0.25;
       ctx.beginPath();
-      ctx.moveTo(bx - dir * 9 * scale, by + eyeTilt * 2.5 * scale);
-      ctx.quadraticCurveTo(bx, by - (3.5 + eyeTilt * 1.8) * scale, bx + dir * 9 * scale, by - eyeTilt * 1.8 * scale);
+      ctx.moveTo(bx - 7 * scale, by + eyeTilt * 2 * scale);
+      ctx.quadraticCurveTo(bx, by - (4 + eyeTilt * 1.2) * scale, bx + 7 * scale, by - eyeTilt * scale);
       ctx.strokeStyle = hair;
       ctx.lineWidth = browW;
       ctx.lineCap = 'round';
       ctx.stroke();
     }
 
+    // Eyes
+    const eyeY = cy - 2 * scale;
     for (const dir of [-1, 1]) {
-      const ex = cx + dir * eyeGap + px * 0.5;
-      const ey = eyeY + py * 0.4;
-      ctx.save();
-      ctx.translate(ex, ey);
-      ctx.rotate(-dir * eyeTilt * 0.18);
+      const ex = cx + dir * eyeGap + px * 0.4;
+      const ey = eyeY + py * 0.35;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 8.2 * scale * eyeScale, 4.4 * scale * eyeScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex, ey, 6.2 * scale * eyeScale, 3.5 * scale * eyeScale, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#f8fafc';
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(px * 0.22, py * 0.18, 3.4 * scale * eyeScale, 0, Math.PI * 2);
+      ctx.arc(ex + px * 0.15, ey + py * 0.15, 2.6 * scale * eyeScale, 0, Math.PI * 2);
       ctx.fillStyle = '#0f172a';
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px * 0.22 + 1.1 * scale, py * 0.18 - 1.2 * scale, 1.1 * scale, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.restore();
     }
 
-    const nx = cx + px * 0.4;
-    const ny = eyeY + 1.5 * scale;
+    // Nose
+    const nx = cx + px * 0.3;
+    const ny = cy - 2 * scale;
     ctx.beginPath();
-    ctx.moveTo(nx - 1.8 * scale, ny);
+    ctx.moveTo(nx, ny);
     ctx.lineTo(nx - noseW * 0.42, ny + noseL);
-    ctx.quadraticCurveTo(nx, ny + noseL + 3.5 * scale, nx + noseW * 0.42, ny + noseL);
-    ctx.strokeStyle = shiftHex(skin, -32);
-    ctx.lineWidth = 1.8 * scale;
+    ctx.quadraticCurveTo(nx, ny + noseL + 2.5 * scale, nx + noseW * 0.42, ny + noseL);
+    ctx.strokeStyle = shiftHex(skin, -26);
+    ctx.lineWidth = 1.6 * scale;
     ctx.lineCap = 'round';
     ctx.stroke();
 
-    const my = cy + 27 * scale + chin * 1.8 * scale;
-    const mx = cx + px * 0.3;
+    // Lips
+    const my = cy + 22 * scale + chin * 1.5 * scale;
+    const mx = cx + px * 0.25;
     ctx.beginPath();
     ctx.moveTo(mx - mouthW * 0.5, my);
-    ctx.quadraticCurveTo(mx, my + lipF * 1.5, mx + mouthW * 0.5, my);
-    ctx.strokeStyle = shiftHex(skin, -34);
+    ctx.quadraticCurveTo(mx, my + (1 + lipF) * scale, mx + mouthW * 0.5, my);
+    ctx.strokeStyle = shiftHex(skin, -26);
     ctx.lineWidth = lipF;
     ctx.lineCap = 'round';
     ctx.stroke();
 
     if (headbandColor) {
       ctx.beginPath();
-      ctx.roundRect(cx - headW * 0.95, headTop + 16 * scale, headW * 1.9, 9 * scale, 4 * scale);
+      ctx.roundRect(cx - headW * 0.95, headTop + 14 * scale, headW * 1.9, 6.5 * scale, 3 * scale);
       ctx.fillStyle = headbandColor;
       ctx.fill();
     }
