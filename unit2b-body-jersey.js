@@ -3,13 +3,21 @@
   if (!L) return;
 
   const clamp = L.clamp || ((n, a, b) => Math.max(a, Math.min(b, Number.isFinite(n) ? n : a)));
-  const esc = L.esc || ((s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
+  const safeR = (v, min = 1) => Math.max(min, Number.isFinite(v) ? v : min);
 
-  function hexRgb(hex, fallback = [197, 138, 89]) {
+  function hexRgb(hex, fallback = [29, 21, 18]) {
     const c = String(hex || '').replace('#', '').trim();
-    if (c.length === 3) return [parseInt(c[0] + c[0], 16), parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16)];
+    if (c.length === 3) {
+      return [
+        parseInt(c[0] + c[0], 16),
+        parseInt(c[1] + c[1], 16),
+        parseInt(c[2] + c[2], 16)
+      ];
+    }
     if (c.length === 6) {
-      const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+      const r = parseInt(c.slice(0, 2), 16);
+      const g = parseInt(c.slice(2, 4), 16);
+      const b = parseInt(c.slice(4, 6), 16);
       if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return [r, g, b];
     }
     return fallback;
@@ -26,334 +34,180 @@
     return `rgba(${r},${g},${b},${clamp(alpha, 0, 1)})`;
   }
 
-  function getOutfitColors(eq) {
-    const jItem = L.getItem ? L.getItem(eq?.jersey) : null;
-    const sItem = L.getItem ? L.getItem(eq?.shorts) : null;
-    const kItem = L.getItem ? L.getItem(eq?.shoes) : null;
-    const slItem = L.getItem ? L.getItem(eq?.sleeve) : null;
-    const hbItem = L.getItem ? L.getItem(eq?.headband) : null;
-    const aItem = L.getItem ? L.getItem(eq?.aura) : null;
+  function drawBuzzFadeCanvas(ctx, cx, cy, headW, headTop, scale, hair, dark, hi, volN) {
+    const fadeDepth = (10 + volN * 10) * scale;
 
-    return {
-      jersey: jItem?.jersey || '#4b9cd3',
-      trim: jItem?.trim || '#f8fafc',
-      shorts: sItem?.shorts || '#1e3a5f',
-      shortsTrim: sItem?.trim || jItem?.trim || '#f8fafc',
-      shoe: kItem?.shoe || jItem?.jersey || '#4b9cd3',
-      shoeSole: kItem?.sole || '#f8fafc',
-      sleeve: slItem?.sleeve && slItem.sleeve !== 'none' ? slItem.sleeve : null,
-      headband: hbItem?.color && hbItem.color !== 'none' ? hbItem.color : null,
-      aura: aItem?.aura || '#38bdf8'
-    };
-  }
-
-  function drawHead(ctx, s, cx, cy, scale, lookX, lookY, headbandColor = null) {
-    const av = s.avatar || {};
-    const skin = av.skinTone || '#c58a59';
-    const hair = av.hairColor || '#1d1512';
-
-    const jaw = (clamp(Number(av.jawWidth) || 50, 0, 100) - 50) / 50;
-    const chin = (clamp(Number(av.chinHeight) || 50, 0, 100) - 50) / 50;
-    const eyeScale = 0.75 + (clamp(Number(av.eyeSize) || 50, 0, 100) / 100) * 0.55;
-    const eyeGap = (15 + (clamp(Number(av.eyeSpacing) || 50, 0, 100) / 100) * 7) * scale;
-    const eyeTilt = (clamp(Number(av.eyeTilt) || 50, 0, 100) - 50) / 50;
-    const browW = (2.2 + (clamp(Number(av.browThick) || 50, 0, 100) / 100) * 3.4) * scale;
-    const noseW = (5.5 + (clamp(Number(av.noseWidth) || 50, 0, 100) / 100) * 6) * scale;
-    const noseL = (12 + (clamp(Number(av.noseLength) || 50, 0, 100) / 100) * 7.5) * scale;
-    const mouthW = (15 + (clamp(Number(av.mouthWidth) || 50, 0, 100) / 100) * 10) * scale;
-    const lipF = (2 + (clamp(Number(av.lipFull) || 50, 0, 100) / 100) * 3) * scale;
-
-    const headW = (39 + jaw * 7) * scale;
-    const headTop = cy - 50 * scale;
-    const headBot = cy + (48 + chin * 8) * scale;
-    const px = lookX * 3.5 * scale;
-    const py = lookY * 2 * scale;
-
-    if (L.HairEngine?.drawBack) {
-      L.HairEngine.drawBack(ctx, { avatar: av, cx, cy, headW, headTop, scale });
-    }
-
-    // Ears
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(cx + dir * headW, cy + 3 * scale, 6.8 * scale, 12 * scale, dir * 0.12, 0, Math.PI * 2);
-      ctx.fillStyle = shiftHex(skin, -18);
-      ctx.fill();
-    }
-
-    // Sculpted Head
     ctx.save();
-    const grad = ctx.createLinearGradient(cx - headW, headTop, cx + headW, headBot);
-    grad.addColorStop(0, shiftHex(skin, 22));
-    grad.addColorStop(0.58, skin);
-    grad.addColorStop(1, shiftHex(skin, -26));
-
     ctx.beginPath();
-    ctx.moveTo(cx, headTop);
-    ctx.bezierCurveTo(cx + headW * 1.04, headTop, cx + headW * 1.05, cy + 7 * scale, cx + headW * (0.72 + jaw * 0.2), cy + 30 * scale);
-    ctx.bezierCurveTo(cx + headW * 0.42, headBot - 2 * scale, cx + 9 * scale, headBot + 3 * scale, cx, headBot + 3 * scale);
-    ctx.bezierCurveTo(cx - 9 * scale, headBot + 3 * scale, cx - headW * 0.42, headBot - 2 * scale, cx - headW * (0.72 + jaw * 0.2), cy + 30 * scale);
-    ctx.bezierCurveTo(cx - headW * 1.05, cy + 7 * scale, cx - headW * 1.04, headTop, cx, headTop);
+    ctx.moveTo(cx - headW * 1.15, cy + 2 * scale);
+    ctx.bezierCurveTo(
+      cx - headW * 1.15, headTop - 8 * scale,
+      cx + headW * 1.15, headTop - 8 * scale,
+      cx + headW * 1.15, cy + 2 * scale
+    );
+    ctx.lineTo(cx + headW * 1.05, headTop + fadeDepth + 8 * scale);
+    ctx.quadraticCurveTo(cx, headTop + fadeDepth - 2 * scale, cx - headW * 1.05, headTop + fadeDepth + 8 * scale);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = dark;
     ctx.fill();
 
-    ctx.clip();
-    const rim = ctx.createRadialGradient(cx + headW * 0.75, cy - 6 * scale, 2, cx, cy, headW * 1.4);
-    rim.addColorStop(0, 'rgba(125, 211, 252, 0.22)');
-    rim.addColorStop(1, 'rgba(2, 6, 23, 0)');
-    ctx.fillStyle = rim;
-    ctx.fillRect(cx - headW * 1.5, headTop - 22 * scale, headW * 3, headBot - headTop + 44 * scale);
-    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(cx - headW * 1.08, headTop + fadeDepth + 3 * scale);
+    ctx.bezierCurveTo(
+      cx - headW * 0.7, headTop - 2 * scale,
+      cx + headW * 0.7, headTop - 2 * scale,
+      cx + headW * 1.08, headTop + fadeDepth + 3 * scale
+    );
+    ctx.lineTo(cx + headW * 1.08, headTop - 8 * scale);
+    ctx.lineTo(cx - headW * 1.08, headTop - 8 * scale);
+    ctx.closePath();
+    ctx.fillStyle = rgba(hair, 0.92);
+    ctx.fill();
 
-    if (L.HairEngine?.drawFacialHair) {
-      L.HairEngine.drawFacialHair(ctx, { avatar: av, cx, cy, headW, headBot, scale });
-    }
-
-    // Brows
-    const eyeY = cy - 3 * scale;
-    for (const dir of [-1, 1]) {
-      const bx = cx + dir * eyeGap + px * 0.35;
-      const by = eyeY - 10 * scale + py * 0.3;
+    const ticks = [-0.78, -0.58, -0.38, -0.18, 0, 0.18, 0.38, 0.58, 0.78];
+    ctx.strokeStyle = rgba(hi, 0.28);
+    ctx.lineWidth = safeR(1.2 * scale, 0.8);
+    ctx.lineCap = 'round';
+    ticks.forEach((t, i) => {
+      const x = cx + headW * t;
+      const edgeFactor = 1 - Math.abs(t) * 0.55;
+      const y1 = headTop + (14 + (1 - edgeFactor) * 10) * scale;
+      const y2 = y1 - (5 + (i % 3) * 2.2) * (0.45 + volN * 0.65) * scale;
       ctx.beginPath();
-      ctx.moveTo(bx - dir * 9 * scale, by + eyeTilt * 2.5 * scale);
-      ctx.quadraticCurveTo(bx, by - (3.5 + eyeTilt * 1.8) * scale, bx + dir * 9 * scale, by - eyeTilt * 1.8 * scale);
-      ctx.strokeStyle = hair;
-      ctx.lineWidth = browW;
-      ctx.lineCap = 'round';
+      ctx.moveTo(x, y1);
+      ctx.lineTo(x + t * 2.5 * scale, y2);
       ctx.stroke();
-    }
-
-    // Eyes
-    for (const dir of [-1, 1]) {
-      const ex = cx + dir * eyeGap + px * 0.5;
-      const ey = eyeY + py * 0.4;
-      ctx.save();
-      ctx.translate(ex, ey);
-      ctx.rotate(-dir * eyeTilt * 0.18);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 8.2 * scale * eyeScale, 4.4 * scale * eyeScale, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px * 0.22, py * 0.18, 3.4 * scale * eyeScale, 0, Math.PI * 2);
-      ctx.fillStyle = '#0f172a';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(px * 0.22 + 1.1 * scale, py * 0.18 - 1.2 * scale, 1.1 * scale, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Nose & Mouth
-    const nx = cx + px * 0.4;
-    const ny = eyeY + 1.5 * scale;
-    ctx.beginPath();
-    ctx.moveTo(nx - 1.8 * scale, ny);
-    ctx.lineTo(nx - noseW * 0.42, ny + noseL);
-    ctx.quadraticCurveTo(nx, ny + noseL + 3.5 * scale, nx + noseW * 0.42, ny + noseL);
-    ctx.strokeStyle = shiftHex(skin, -32);
-    ctx.lineWidth = 1.8 * scale;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    const my = cy + 27 * scale + chin * 1.8 * scale;
-    const mx = cx + px * 0.3;
-    ctx.beginPath();
-    ctx.moveTo(mx - mouthW * 0.5, my);
-    ctx.quadraticCurveTo(mx, my + lipF * 1.5, mx + mouthW * 0.5, my);
-    ctx.strokeStyle = shiftHex(skin, -34);
-    ctx.lineWidth = lipF;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    if (headbandColor) {
-      ctx.beginPath();
-      ctx.roundRect(cx - headW * 0.95, headTop + 16 * scale, headW * 1.9, 9 * scale, 4 * scale);
-      ctx.fillStyle = headbandColor;
-      ctx.fill();
-    }
-
-    if (L.HairEngine?.drawFront) {
-      L.HairEngine.drawFront(ctx, { avatar: av, cx, cy, headW, headTop, scale });
-    }
+    });
+    ctx.restore();
   }
 
-  L.BodyJersey = {
-    drawFullBody(ctx, w, h, s, opts = {}) {
-      const lookX = clamp(opts.lookX ?? 0, -1, 1);
-      const lookY = clamp(opts.lookY ?? 0, -1, 1);
-      const closeup = Boolean(opts.closeup);
+  function drawScallopedWavesCanvas(ctx, style, cx, cy, headW, headTop, scale, hair, dark, hi, volN, sweepN, includeBack) {
+    const isCurtain = style === 'textured-curtain-2a';
+    const isFlow = style === 'swept-flow-2b';
+    const crownH = ((isCurtain ? 11 : 8) + volN * (isFlow ? 18 : 14)) * scale;
+    const shift = sweepN * (isFlow ? 10 : 5.5) * scale;
+    const midX = cx + shift * 0.6;
 
-      const av = s.avatar || {};
-      const eq = s.equipped || {};
-      const { jersey, trim, shorts, shortsTrim, shoe, shoeSole, sleeve, headband, aura } = getOutfitColors(eq);
-      const skin = av.skinTone || '#c58a59';
-      const num = esc(s.player?.jersey || '27');
+    if (includeBack) {
+      const backCrownY = headTop - crownH;
+      const sideDrop = (isCurtain ? cy - 2 : cy - 9) * scale;
 
-      // Studio backdrop
-      const bg = ctx.createRadialGradient(w * 0.5, h * 0.22, 18, w * 0.5, h * 0.55, h * 0.75);
-      bg.addColorStop(0, rgba(aura, 0.2));
-      bg.addColorStop(0.65, 'rgba(7, 15, 34, 0.95)');
-      bg.addColorStop(1, 'rgba(2, 6, 17, 1)');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx - headW * 1.04, sideDrop);
+      ctx.bezierCurveTo(
+        cx - headW * 1.12, headTop - 4 * scale,
+        midX - headW * 0.45, backCrownY,
+        midX + headW * 0.1, backCrownY - 2 * scale
+      );
+      ctx.bezierCurveTo(
+        midX + headW * 0.65, backCrownY,
+        cx + headW * 1.12, headTop - 4 * scale,
+        cx + headW * 1.04, sideDrop
+      );
+      ctx.lineTo(cx + headW * 0.88, headTop + 12 * scale);
+      ctx.lineTo(cx - headW * 0.88, headTop + 12 * scale);
+      ctx.closePath();
+      ctx.fillStyle = dark;
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
 
-      if (closeup) {
-        drawHead(ctx, s, w * 0.5, h * 0.53, 2.25, lookX, lookY, headband);
+    ctx.save();
+    const lobes = [-0.82, -0.5, -0.18, 0.16, 0.5, 0.82];
+    lobes.forEach((pos, idx) => {
+      const lx = cx + headW * pos + shift * (1 - Math.abs(pos) * 0.35);
+      const waveOffset = Math.sin(idx * 1.45 + sweepN * 2.2) * 3.2 * scale;
+      const ly = headTop + (4 + Math.abs(pos) * 9) * scale + waveOffset;
+      const rx = safeR(headW * (0.24 + (idx % 2) * 0.04), 2);
+      const ry = safeR((6.5 + volN * 6.5) * (1 - Math.abs(pos) * 0.18) * scale, 2);
+
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(idx % 2 === 0 ? hair : dark, idx % 2 === 0 ? 0.96 : 0.72);
+      ctx.fill();
+    });
+
+    ctx.strokeStyle = rgba(hi, 0.45);
+    ctx.lineWidth = safeR(1.8 * scale, 1);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - headW * 0.62 + shift * 0.3, headTop + 3 * scale);
+    ctx.quadraticCurveTo(midX - 10 * scale, headTop - crownH * 0.65, cx - 4 * scale + shift * 0.5, headTop + 1 * scale);
+    ctx.moveTo(cx + 2 * scale + shift * 0.5, headTop + 2 * scale);
+    ctx.quadraticCurveTo(midX + 14 * scale, headTop - crownH * 0.72, cx + headW * 0.64 + shift * 0.4, headTop + 5 * scale);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFacialHair(ctx, opts) {
+    const av = opts.avatar || {};
+    const type = av.facialHair || 'none';
+    if (type === 'none') return;
+
+    const hair = av.hairColor || '#1d1512';
+    const scale = opts.scale || 1;
+    const chin = (clamp(Number(av.chinHeight) || 50, 0, 100) - 50) / 50;
+    const alpha = type === 'stubble' ? 0.25 : 0.82;
+
+    ctx.save();
+    ctx.fillStyle = rgba(hair, alpha);
+    ctx.beginPath();
+    if (type === 'goatee') {
+      ctx.ellipse(opts.cx, opts.cy + (29 + chin * 3) * scale, safeR(8.5 * scale, 2), safeR(10 * scale, 2), 0, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(opts.cx - opts.headW * 0.82, opts.cy + 12 * scale);
+      ctx.quadraticCurveTo(opts.cx, opts.headBot + 8 * scale, opts.cx + opts.headW * 0.82, opts.cy + 12 * scale);
+      ctx.lineTo(opts.cx + opts.headW * 0.65, opts.cy + 34 * scale);
+      ctx.quadraticCurveTo(opts.cx, opts.cy + 39 * scale, opts.cx - opts.headW * 0.65, opts.cy + 34 * scale);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  L.HairEngine = {
+    drawBack(ctx, opts) {
+      const av = opts.avatar || {};
+      const volN = clamp(Number(av.hairVolume) ?? 55, 0, 100) / 100;
+      if (volN <= 0.01) return;
+
+      const style = av.hairStyle || 'messy-wavy-2ab';
+      if (style === 'short-athletic') return;
+
+      const sweepN = (clamp(Number(av.hairSweep) ?? 50, 0, 100) - 50) / 50;
+      const hair = av.hairColor || '#1d1512';
+      const dark = shiftHex(hair, -28);
+      const hi = shiftHex(hair, 36);
+      const effVol = style === 'classic-taper' ? volN * 0.55 : volN;
+      const effSweep = style === 'classic-taper' ? sweepN * 0.4 : sweepN;
+
+      drawScallopedWavesCanvas(ctx, style, opts.cx, opts.cy, opts.headW, opts.headTop, opts.scale || 1, hair, dark, hi, effVol, effSweep, true);
+    },
+
+    drawFront(ctx, opts) {
+      const av = opts.avatar || {};
+      const volN = clamp(Number(av.hairVolume) ?? 55, 0, 100) / 100;
+      if (volN <= 0.01) return;
+
+      const style = av.hairStyle || 'messy-wavy-2ab';
+      const sweepN = (clamp(Number(av.hairSweep) ?? 50, 0, 100) - 50) / 50;
+      const hair = av.hairColor || '#1d1512';
+      const dark = shiftHex(hair, -28);
+      const hi = shiftHex(hair, 36);
+      const scale = opts.scale || 1;
+
+      if (style === 'short-athletic') {
+        drawBuzzFadeCanvas(ctx, opts.cx, opts.cy, opts.headW, opts.headTop, scale, hair, dark, hi, volN);
         return;
       }
 
-      const floorY = h - 38;
-      const pedGrad = ctx.createRadialGradient(w * 0.5, floorY, 8, w * 0.5, floorY, 132);
-      pedGrad.addColorStop(0, rgba(aura, 0.52));
-      pedGrad.addColorStop(1, rgba(aura, 0));
-      ctx.fillStyle = pedGrad;
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5, floorY, 128, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const effVol = style === 'classic-taper' ? volN * 0.55 : volN;
+      const effSweep = style === 'classic-taper' ? sweepN * 0.4 : sweepN;
+      drawScallopedWavesCanvas(ctx, style, opts.cx, opts.cy, opts.headW, opts.headTop, scale, hair, dark, hi, effVol, effSweep, false);
+    },
 
-      ctx.strokeStyle = aura;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(w * 0.5, floorY, 102, 16, 0, 0, Math.PI * 2);
-      ctx.stroke();
-
-      const hN = (clamp(Number(av.heightIn) || 73, 62, 84) - 62) / 22;
-      const wN = (clamp(Number(av.weightLbs) || 175, 120, 260) - 120) / 140;
-      const bfN = (clamp(Number(av.bodyFat) || 12, 6, 30) - 6) / 24;
-
-      const cx = w * 0.5 + lookX * 8;
-      const scaleY = 0.94 + hN * 0.1;
-      const shoulderW = 68 + wN * 20 + bfN * 8;
-      const waistW = 40 + wN * 13 + bfN * 14;
-      const hipW = 46 + wN * 13 + bfN * 12;
-      const legW = 22 + wN * 7 + bfN * 4;
-
-      const neckY = 124;
-      const shoulderY = 150;
-      const waistY = shoulderY + 112 * scaleY;
-      const hipY = waistY + 46 * scaleY;
-      const shoeY = floorY - 8;
-
-      // Legs
-      for (const dir of [-1, 1]) {
-        const lx = cx + dir * (hipW * 0.52);
-        const legGrad = ctx.createLinearGradient(lx - legW, hipY, lx + legW, shoeY);
-        legGrad.addColorStop(0, shiftHex(skin, 8));
-        legGrad.addColorStop(0.6, skin);
-        legGrad.addColorStop(1, shiftHex(skin, -26));
-        ctx.beginPath();
-        ctx.moveTo(lx - legW * 0.55, hipY - 8);
-        ctx.quadraticCurveTo(lx - legW * 0.6, (hipY + shoeY) * 0.5, lx - legW * 0.42, shoeY - 30);
-        ctx.lineTo(lx + legW * 0.42, shoeY - 30);
-        ctx.quadraticCurveTo(lx + legW * 0.6, (hipY + shoeY) * 0.5, lx + legW * 0.55, hipY - 8);
-        ctx.closePath();
-        ctx.fillStyle = legGrad;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.roundRect(lx - legW * 0.48, shoeY - 34, legW * 0.96, 28, 5);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.roundRect(lx - legW * 0.58 + dir * 5, shoeY - 12, legW * 1.28, 18, 7);
-        ctx.fillStyle = shoe;
-        ctx.fill();
-        ctx.strokeStyle = shoeSole;
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-      }
-
-      // Shorts
-      ctx.beginPath();
-      ctx.moveTo(cx - waistW, waistY - 6);
-      ctx.lineTo(cx + waistW, waistY - 6);
-      ctx.lineTo(cx + hipW + 11, hipY + 12);
-      ctx.lineTo(cx + 5, hipY + 6);
-      ctx.lineTo(cx, hipY + 20);
-      ctx.lineTo(cx - 5, hipY + 6);
-      ctx.lineTo(cx - hipW - 11, hipY + 12);
-      ctx.closePath();
-      ctx.fillStyle = shorts;
-      ctx.fill();
-      ctx.strokeStyle = shortsTrim;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // Arms
-      const armThick = 17 + wN * 6 + bfN * 4;
-      for (const dir of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(cx + dir * (shoulderW - 10), shoulderY + 12);
-        ctx.bezierCurveTo(
-          cx + dir * (shoulderW + 22), shoulderY + 56,
-          cx + dir * (shoulderW + 20), waistY - 18,
-          cx + dir * (shoulderW + 6), waistY + 18
-        );
-        ctx.strokeStyle = skin;
-        ctx.lineWidth = armThick;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-
-        // Shooting sleeve on right arm
-        if (sleeve && dir === 1) {
-          ctx.beginPath();
-          ctx.moveTo(cx + shoulderW + 14, shoulderY + 52);
-          ctx.bezierCurveTo(
-            cx + shoulderW + 20, waistY - 18,
-            cx + shoulderW + 9, waistY + 6,
-            cx + shoulderW + 6, waistY + 22
-          );
-          ctx.strokeStyle = sleeve;
-          ctx.lineWidth = armThick * 0.96;
-          ctx.lineCap = 'round';
-          ctx.stroke();
-        }
-      }
-
-      // Neck
-      ctx.beginPath();
-      ctx.roundRect(cx - 14, neckY - 8, 28, 36, 10);
-      ctx.fillStyle = shiftHex(skin, -24);
-      ctx.fill();
-
-      // Jersey Torso
-      const jGrad = ctx.createLinearGradient(cx - shoulderW, shoulderY, cx + shoulderW, waistY);
-      jGrad.addColorStop(0, shiftHex(jersey, 24));
-      jGrad.addColorStop(0.5, jersey);
-      jGrad.addColorStop(1, shiftHex(jersey, -24));
-      ctx.beginPath();
-      ctx.moveTo(cx - shoulderW * 0.74, shoulderY);
-      ctx.quadraticCurveTo(cx, shoulderY + 12, cx + shoulderW * 0.74, shoulderY);
-      ctx.lineTo(cx + waistW, waistY);
-      ctx.quadraticCurveTo(cx, waistY + 10, cx - waistW, waistY);
-      ctx.closePath();
-      ctx.fillStyle = jGrad;
-      ctx.fill();
-      ctx.strokeStyle = trim;
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      // Side trim
-      ctx.strokeStyle = rgba(trim, 0.55);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(cx - shoulderW * 0.68, shoulderY + 14);
-      ctx.lineTo(cx - waistW + 4, waistY - 4);
-      ctx.moveTo(cx + shoulderW * 0.68, shoulderY + 14);
-      ctx.lineTo(cx + waistW - 4, waistY - 4);
-      ctx.stroke();
-
-      ctx.fillStyle = trim;
-      ctx.font = '900 42px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(num, cx, shoulderY + (waistY - shoulderY) * 0.56);
-
-      drawHead(ctx, s, cx, 86, 0.92, lookX, lookY, headband);
-    }
+    drawFacialHair
   };
 })();
