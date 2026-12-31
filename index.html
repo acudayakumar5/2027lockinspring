@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lock In 2K27 — Studio v2</title>
+  <style>
+    :root {
+      --bg: #050914;
+      --bg-elev: #0c152b;
+      --panel: #0a1224;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #4b9cd3;
+      --accent-2: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .main { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab { background: var(--bg-elev); border: 1px solid var(--border); color: var(--muted); border-radius: 9px; padding: 7px 12px; font-weight: 800; font-size: 12px; cursor: pointer; }
+    .tab.active { color: #fff; border-color: var(--accent-2); background: rgba(56, 189, 248, 0.18); }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .vc-tag { background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 800; }
+    .btn { background: var(--bg-elev); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 11px; font-weight: 700; cursor: pointer; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 11px; font-weight: 800; color: var(--muted); display: flex; justify-content: space-between; }
+    .input, .select { background: var(--bg-elev); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 9px; }
+    .range { width: 100%; accent-color: var(--accent-2); }
+    .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+    .swatch { width: 24px; height: 24px; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
+    .swatch.active { border-color: #fff; transform: scale(1.08); }
+    .headshot-box { width: 72px; height: 72px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #040917; flex-shrink: 0; }
+    @media (max-width: 960px) { .app { grid-template-columns: 1fr; } }
+  </style>
+  <!-- SLOT: HEAD_SCRIPTS -->
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div style="display:flex;gap:10px;align-items:center;">
+        <div class="headshot-box" id="sidebarHeadshot"></div>
+        <div>
+          <div class="mono" style="font-weight:900;font-size:18px;" id="archetypeDisplay">60 OVR</div>
+          <div class="vc-tag mono" id="vcDisplay">1,000 VC</div>
+        </div>
+      </div>
+      <div class="muted">Clean v2 architecture — modular studio &amp; store.</div>
+    </aside>
+    <main class="main">
+      <nav class="tabs" id="topTabs"></nav>
+      <section class="card" id="viewMount"></section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'lockin_2k27_v2_state';
+      const TABS = ['Locker Room', 'Today', 'Quests', 'Box Score'];
+      const defaultState = () => ({
+        activeTab: 'Locker Room',
+        vc: 1000,
+        player: { name: 'MYPLAYER', jersey: '27' },
+        equipped: { jersey: 'unc-home', headband: 'none' },
+        avatar: {
+          heightIn: 73, weightLbs: 175, bodyFat: 12,
+          jawWidth: 50, chinHeight: 50, eyeSize: 50, eyeSpacing: 50,
+          eyeTilt: 50, browThick: 50, noseWidth: 50, noseLength: 50,
+          mouthWidth: 50, lipFull: 50,
+          hairStyle: 'messy-wavy-2ab', facialHair: 'none',
+          hairVolume: 55, hairSweep: 50,
+          skinTone: '#c58a59', hairColor: '#1d1512'
+        }
+      });
+
+      const clamp = (n, min, max) => Math.max(min, Math.min(max, Number.isFinite(n) ? n : min));
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      const fmtHeight = (inches) => {
+        const v = clamp(Number(inches) || 73, 62, 84);
+        return `${Math.floor(v / 12)}'${v % 12}"`;
+      };
+
+      const load = () => {
+        try {
+          const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          const base = defaultState();
+          return raw ? {
+            ...base, ...raw,
+            player: { ...base.player, ...(raw.player || {}) },
+            equipped: { ...base.equipped, ...(raw.equipped || {}) },
+            avatar: { ...base.avatar, ...(raw.avatar || {}) }
+          } : base;
+        } catch { return defaultState(); }
+      };
+
+      const L = window.LockIn = {
+        state: load(),
+        clamp, esc, fmtHeight,
+        save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(L.state)); },
+        computeVitals() {
+          const av = L.state.avatar;
+          return {
+            frame: 'Balanced Two-Way',
+            strength: Math.round(clamp(45 + ((av.weightLbs - 120) / 140) * 38 + ((av.bodyFat - 6) / 24) * 10, 40, 99)),
+            speed: Math.round(clamp(92 - ((av.weightLbs - 120) / 140) * 26, 45, 99)),
+            vertical: Math.round(clamp(86 - ((av.heightIn - 62) / 22) * 22, 45, 99))
+          };
+        },
+        computeOVR() {
+          const v = L.computeVitals();
+          return Math.round((v.strength + v.speed + v.vertical) / 3);
+        },
+        render() {
+          const tabsEl = document.getElementById('topTabs');
+          tabsEl.innerHTML = TABS.map((t) => `<button type="button" class="tab ${L.state.activeTab === t ? 'active' : ''}" data-tab="${t}">${t}</button>`).join('');
+          tabsEl.querySelectorAll('[data-tab]').forEach((b) => {
+            b.onclick = () => { L.state.activeTab = b.dataset.tab; L.save(); L.render(); };
+          });
+
+          const v = L.computeVitals();
+          document.getElementById('vcDisplay').textContent = `${Number(L.state.vc || 0).toLocaleString()} VC`;
+          document.getElementById('archetypeDisplay').textContent = `${L.computeOVR()} OVR · ${v.frame}`;
+          const hs = document.getElementById('sidebarHeadshot');
+          if (hs && L.renderHeadshot) hs.innerHTML = L.renderHeadshot();
+
+          const mount = document.getElementById('viewMount');
+          if (L.state.activeTab === 'Locker Room' && L.renderLocker) {
+            L.renderLocker(mount);
+          } else {
+            mount.innerHTML = `<div class="muted">${esc(L.state.activeTab)} module ready for next unit.</div>`;
+          }
+        }
+      };
+    })();
+  </script>
+
+  <!-- SLOT: UNIT_SCRIPTS -->
+  <script src="unit2a-headshot.js"></script>
+  <script src="unit2b-hair-engine.js"></script>
+  <script src="unit2b-body-jersey.js"></script>
+  <script src="unit2b-studio-core.js"></script>
+  <script src="unit2c-vc-store.js"></script>
+  <script>window.LockIn.render();</script>
+</body>
+</html>
