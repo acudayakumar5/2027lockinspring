@@ -41,9 +41,11 @@
     { code: 'CPCC CSC 151', credits: 3.0, pct: 95, tr: true }
   ];
 
+  let gpaEditMode = false;
+
   function pctToPoints(pct) {
     const n = Number(pct);
-    if (!Number.isFinite(n)) return null;
+    if (!Number.isFinite(n)) return { pts: 0, letter: 'F' };
     if (n >= 93) return { pts: 4.0, letter: 'A' };
     if (n >= 90) return { pts: 3.7, letter: 'A-' };
     if (n >= 87) return { pts: 3.3, letter: 'B+' };
@@ -56,7 +58,8 @@
     return { pts: 0.0, letter: 'F' };
   }
 
-  function ensureCadence(s) {
+  function ensureState() {
+    const s = L.state;
     const d = todayKey();
     if (!s.cadence || typeof s.cadence !== 'object') s.cadence = {};
     if (s.cadence.day !== d) {
@@ -83,53 +86,134 @@
     };
   }
 
-  function persistAndRender() {
+  function saveAll() {
     if (typeof L.save === 'function') L.save();
-    if (typeof L.render === 'function') L.render();
-    mountSidebarGpa();
+    try {
+      const vcEl = document.querySelector('.vc-val, #vcBalance, #vcVal');
+      if (vcEl) vcEl.textContent = `${Number(L.state.vc).toLocaleString()} VC`;
+    } catch (_) {}
+  }
+
+  function findTodayPlaceholder() {
+    const candidates = Array.from(document.querySelectorAll('div, section, main, article, p'));
+    return candidates.find((el) => {
+      if (el.children.length > 2) return false;
+      const t = (el.textContent || '').trim();
+      return t === 'Today module ready for next unit.' || t.includes('Today module ready for next unit.');
+    }) || null;
   }
 
   function mountSidebarGpa() {
+    ensureState();
     const s = L.state;
-    ensureCadence(s);
     const { gpa, uncCredits } = computeUncGpa(s.courses);
     const sidebar = document.querySelector('.sidebar, aside, [data-sidebar]') || document.body;
+
     let card = document.getElementById('lockin-gpa-card');
     if (!card) {
       card = document.createElement('div');
       card.id = 'lockin-gpa-card';
-      card.style.cssText = 'margin-top:12px;padding:12px;border:1px solid rgba(148,163,184,0.25);border-radius:12px;background:rgba(15,23,42,0.75);';
+      card.style.cssText = 'margin-top:12px;padding:12px;border:1px solid rgba(148,163,184,0.25);border-radius:12px;background:rgba(15,23,42,0.85);color:#e2e8f0;';
       sidebar.appendChild(card);
     }
+
     card.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:baseline;">
-        <span style="font-size:11px;font-weight:800;letter-spacing:.06em;color:#94a3b8;text-transform:uppercase;">UNC GPA (TR Excluded)</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span style="font-size:10.5px;font-weight:800;letter-spacing:.06em;color:#94a3b8;text-transform:uppercase;">UNC GPA (TR Excl.)</span>
+        <button type="button" id="gpaToggleEdit" style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:6px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.16);color:#7dd3fc;cursor:pointer;">
+          ${gpaEditMode ? 'Done' : 'Edit'}
+        </button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;">
+        <div style="font-size:24px;font-weight:900;color:#fff;">${esc(gpa)}</div>
         <span style="font-size:11px;color:#7dd3fc;font-weight:700;">${uncCredits} cr</span>
       </div>
-      <div style="font-size:24px;font-weight:900;color:#fff;margin-top:4px;">${esc(gpa)}</div>
-      <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;font-size:11.5px;">
-        ${s.courses.map((c) => {
-          const g = pctToPoints(c.pct);
-          return `<div style="display:flex;justify-content:space-between;color:${c.tr ? '#94a3b8' : '#e2e8f0'};">
-            <span>${esc(c.code)}</span>
-            <span>${c.tr ? 'TR' : `${g.letter} (${Number(c.pct)}%)`}</span>
-          </div>`;
-        }).join('')}
-      </div>
+
+      ${!gpaEditMode ? `
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;font-size:11.5px;">
+          ${s.courses.map((c) => {
+            const g = pctToPoints(c.pct);
+            return `<div style="display:flex;justify-content:space-between;color:${c.tr ? '#94a3b8' : '#e2e8f0'};">
+              <span>${esc(c.code)}</span>
+              <span>${c.tr ? 'TR' : `${g.letter} (${Number(c.pct)}%)`}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      ` : `
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+          ${s.courses.map((c, idx) => `
+            <div style="display:grid;grid-template-columns:1fr 52px 44px auto;gap:4px;align-items:center;">
+              <input data-c-code="${idx}" value="${esc(c.code)}" style="min-width:0;padding:4px 5px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#020617;color:#fff;font-size:11px;" />
+              <input data-c-pct="${idx}" type="number" min="0" max="100" value="${Number(c.pct)}" style="width:100%;padding:4px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#020617;color:#fff;font-size:11px;" />
+              <button type="button" data-c-tr="${idx}" title="Toggle TR" style="padding:4px 0;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:${c.tr ? 'rgba(245,158,11,0.22)' : 'rgba(15,23,42,0.8)'};color:${c.tr ? '#fcd34d' : '#94a3b8'};font-size:10px;font-weight:800;cursor:pointer;">${c.tr ? 'TR' : 'UNC'}</button>
+              <button type="button" data-c-del="${idx}" title="Remove" style="padding:4px 6px;border-radius:6px;border:1px solid rgba(239,68,68,0.4);background:rgba(239,68,68,0.12);color:#fca5a5;font-size:10px;cursor:pointer;">x</button>
+            </div>
+          `).join('')}
+          <button type="button" id="gpaAddCourse" style="margin-top:4px;padding:5px;border-radius:6px;border:1px dashed rgba(56,189,248,0.5);background:transparent;color:#7dd3fc;font-size:11px;font-weight:700;cursor:pointer;">+ Add Course</button>
+        </div>
+      `}
     `;
+
+    card.querySelector('#gpaToggleEdit').onclick = () => {
+      gpaEditMode = !gpaEditMode;
+      mountSidebarGpa();
+    };
+
+    card.querySelectorAll('[data-c-code]').forEach((inp) => {
+      inp.oninput = (e) => {
+        s.courses[Number(inp.dataset.cCode)].code = e.target.value;
+        saveAll();
+      };
+    });
+
+    card.querySelectorAll('[data-c-pct]').forEach((inp) => {
+      inp.onchange = (e) => {
+        const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+        s.courses[Number(inp.dataset.cPct)].pct = val;
+        saveAll();
+        mountSidebarGpa();
+      };
+    });
+
+    card.querySelectorAll('[data-c-tr]').forEach((btn) => {
+      btn.onclick = () => {
+        const row = s.courses[Number(btn.dataset.cTr)];
+        row.tr = !row.tr;
+        saveAll();
+        mountSidebarGpa();
+      };
+    });
+
+    card.querySelectorAll('[data-c-del]').forEach((btn) => {
+      btn.onclick = () => {
+        s.courses.splice(Number(btn.dataset.cDel), 1);
+        saveAll();
+        mountSidebarGpa();
+      };
+    });
+
+    const addBtn = card.querySelector('#gpaAddCourse');
+    if (addBtn) {
+      addBtn.onclick = () => {
+        s.courses.push({ code: 'NEW 101', credits: 3.0, pct: 95, tr: false });
+        saveAll();
+        mountSidebarGpa();
+      };
+    }
   }
 
-  function renderTodayTab(container) {
+  function renderTodayInto(container) {
+    ensureState();
     const s = L.state;
-    ensureCadence(s);
     const doneMap = s.cadence.dailyDone;
     const doneCount = DEFAULT_DAILY.filter((item) => doneMap[item.id]).length;
 
+    container.dataset.unit4Mounted = '1';
     container.innerHTML = `
       <div style="display:grid;gap:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 14px;border:1px solid rgba(148,163,184,0.25);border-radius:12px;background:rgba(15,23,42,0.7);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 14px;border:1px solid rgba(148,163,184,0.25);border-radius:12px;background:rgba(15,23,42,0.75);">
           <div>
-            <div style="font-size:12px;color:#94a3b8;font-weight:700;">TODAY · ${esc(s.cadence.day)}</div>
+            <div style="font-size:11.5px;color:#94a3b8;font-weight:700;">TODAY · ${esc(s.cadence.day)}</div>
             <div style="font-size:18px;font-weight:800;color:#fff;">Daily Non-Negotiables (${doneCount}/${DEFAULT_DAILY.length})</div>
           </div>
           <div style="font-size:13px;color:#7dd3fc;font-weight:800;">Balance: ${Number(s.vc).toLocaleString()} VC</div>
@@ -139,7 +223,7 @@
           ${DEFAULT_DAILY.map((item) => {
             const checked = Boolean(doneMap[item.id]);
             return `
-              <button type="button" data-daily-id="${item.id}" style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-radius:10px;border:1px solid ${checked ? 'rgba(52,211,153,0.5)' : 'rgba(148,163,184,0.22)'};background:${checked ? 'rgba(16,185,129,0.14)' : 'rgba(9,15,30,0.7)'};color:#fff;cursor:pointer;text-align:left;">
+              <button type="button" data-daily-id="${item.id}" style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-radius:10px;border:1px solid ${checked ? 'rgba(52,211,153,0.5)' : 'rgba(148,163,184,0.22)'};background:${checked ? 'rgba(16,185,129,0.14)' : 'rgba(9,15,30,0.75)'};color:#fff;cursor:pointer;text-align:left;width:100%;">
                 <span><strong>${checked ? '[x]' : '[ ]'}</strong> ${esc(item.label)} <span style="color:#94a3b8;font-size:12px;">· ${esc(item.pillar)}</span></span>
                 <span style="color:#fcd34d;font-weight:800;font-size:12px;">+${item.vc} VC</span>
               </button>
@@ -147,17 +231,17 @@
           }).join('')}
         </div>
 
-        <div style="padding:12px 14px;border:1px solid rgba(148,163,184,0.25);border-radius:12px;background:rgba(15,23,42,0.7);">
+        <div style="padding:12px 14px;border:1px solid rgba(148,163,184,0.25);border-radius:12px;background:rgba(15,23,42,0.75);">
           <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:10px;">Weekly & Weekend Cadence</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;">
             ${s.cadence.weekly.map((w) => `
-              <div style="padding:10px;border:1px solid rgba(148,163,184,0.2);border-radius:10px;background:rgba(5,9,20,0.7);">
+              <div style="padding:10px;border:1px solid rgba(148,163,184,0.2);border-radius:10px;background:rgba(5,9,20,0.75);">
                 <div style="font-size:12.5px;font-weight:700;color:#e2e8f0;">${esc(w.label)}</div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
                   <span style="font-size:12px;color:#7dd3fc;font-weight:800;">${w.count} / ${w.target}</span>
                   <div style="display:flex;gap:6px;">
-                    <button type="button" data-wk-dec="${esc(w.id)}" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:#fff;cursor:pointer;">-</button>
-                    <button type="button" data-wk-inc="${esc(w.id)}" style="padding:3px 8px;border-radius:6px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.2);color:#fff;cursor:pointer;">+</button>
+                    <button type="button" data-wk-dec="${esc(w.id)}" style="padding:3px 9px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:transparent;color:#fff;cursor:pointer;">-</button>
+                    <button type="button" data-wk-inc="${esc(w.id)}" style="padding:3px 9px;border-radius:6px;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.2);color:#fff;cursor:pointer;">+</button>
                   </div>
                 </div>
               </div>
@@ -179,7 +263,8 @@
           doneMap[id] = true;
           s.vc += spec.vc;
         }
-        persistAndRender();
+        saveAll();
+        renderTodayInto(container);
       };
     });
 
@@ -187,7 +272,8 @@
       btn.onclick = () => {
         const row = s.cadence.weekly.find((x) => x.id === btn.dataset.wkInc);
         if (row) row.count += 1;
-        persistAndRender();
+        saveAll();
+        renderTodayInto(container);
       };
     });
 
@@ -195,22 +281,26 @@
       btn.onclick = () => {
         const row = s.cadence.weekly.find((x) => x.id === btn.dataset.wkDec);
         if (row) row.count = Math.max(0, row.count - 1);
-        persistAndRender();
+        saveAll();
+        renderTodayInto(container);
       };
     });
   }
 
-  const origRender = L.render;
-  L.render = function patchedRender(...args) {
-    if (typeof origRender === 'function') origRender.apply(this, args);
+  function syncUI() {
     mountSidebarGpa();
-    const activeTab = document.querySelector('[data-tab].active, .tab-btn.active, [aria-selected="true"]');
-    const label = (activeTab?.dataset?.tab || activeTab?.textContent || '').toLowerCase();
-    const host = document.querySelector('#tab-today, #todayView, [data-panel="today"], #mainView');
-    if (host && (label.includes('today') || host.textContent.includes('Today module ready'))) {
-      renderTodayTab(host);
-    }
-  };
+    const target = findTodayPlaceholder();
+    if (target) renderTodayInto(target);
+  }
 
-  mountSidebarGpa();
+  const origRender = L.render;
+  if (typeof origRender === 'function') {
+    L.render = function patchedRender(...args) {
+      origRender.apply(this, args);
+      syncUI();
+    };
+  }
+
+  document.addEventListener('click', () => setTimeout(syncUI, 0));
+  syncUI();
 })();
